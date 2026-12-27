@@ -1,7 +1,9 @@
-# Can the posting key reach the two private projects? Reads only, posts nothing.
+# Can the posting key reach the two private projects? Reads only, posts nothing. photos = also choose the photos of the test text and show them.
 name: Check the key
 on:
   workflow_dispatch:
+    inputs:
+      photos: { type: boolean, default: false, description: "Also test the choice of photos" }
 permissions: { contents: read }
 defaults: { run: { shell: bash } }
 env: { PYTHONDONTWRITEBYTECODE: "1", NIGHT: /dev/shm/night, WORK: work/now }
@@ -10,10 +12,16 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-24.04
     environment: night
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - &code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { repository: fervaldies/avatar-news, ssh-key: "${{ secrets.READ_KEY }}", persist-credentials: false }
       - env: { DESK_TOKEN: "${{ secrets.DESK_TOKEN }}" }
         run: python to_bot.py --check
+      - if: inputs.photos
+        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}" }
+        run: pip install -q pillow==12.3.0 pyyaml==6.0.5; python texts.py tests/text_photos.yml out
+      - if: inputs.photos
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: photos, path: out/*_en/img, retention-days: 1 }
