@@ -1,0 +1,115 @@
+# Makes one video. Called by videos.yml; never starts by itself.
+name: One video
+on:
+  workflow_call:
+    inputs: { video: { type: string, required: true } }
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+env: { PYTHONDONTWRITEBYTECODE: "1", NIGHT: /dev/shm/night, WORK: work/now, X: "${{ inputs.video }}" }
+jobs:
+  voice:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 45
+    strategy: { matrix: { part: [1, 2] } }
+    steps:
+      - &code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { repository: fervaldies/avatar-news, ssh-key: "${{ secrets.READ_KEY }}", persist-credentials: false }
+      - &plan
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { name: plans, path: boxes }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: { python-version: "3.11" }
+      - name: Install and public models
+        run: |
+          sudo apt-get update -q >/dev/null && sudo apt-get install -yq sox ffmpeg >/dev/null
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q -r requirements.txt
+          hf download Qwen/Qwen3-TTS-12Hz-1.7B-Base --local-dir model >/dev/null
+          hf download Systran/faster-whisper-medium >/dev/null; hf download Systran/faster-whisper-small >/dev/null
+      - name: Speak
+        env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: |
+          umask 077; mkdir -m 700 "$NIGHT"; trap 'find "$NIGHT" -type f -exec shred -u {} +; rm -rf "$NIGHT"' EXIT
+          ./box.sh open boxes/plan_${{ inputs.video }}.gpg "$WORK"; ./box.sh open "voice/${X#*_}.gpg" "$NIGHT/refs"
+          VOICE_MODEL=model FER_VOICE_THREADS=4 python say.py speak "$WORK" ${{ matrix.part }}/2 2
+          ./box.sh pack said${{ matrix.part }}.gpg "$NIGHT" made
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: "${{ inputs.video }}-said${{ matrix.part }}", path: "said${{ matrix.part }}.gpg", retention-days: 1 }
+  join:
+    needs: voice
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 10
+    steps:
+      - *code
+      - *plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { pattern: "${{ inputs.video }}-*", merge-multiple: true, path: boxes }
+      - run: pip install -q librosa==0.11.0 soundfile==0.14.0 num2words==0.5.14 pyyaml==6.0.5
+      - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: |
+          umask 077; mkdir -m 700 "$NIGHT"; trap 'find "$NIGHT" -type f -exec shred -u {} +; rm -rf "$NIGHT"' EXIT
+          ./box.sh open boxes/plan_${{ inputs.video }}.gpg "$WORK"; for i in 1 2; do ./box.sh open boxes/said$i.gpg "$NIGHT"; done
+          python say.py join "$WORK"; python act.py "$WORK"; cp "$NIGHT/voice.wav" "$WORK/"
+          ./box.sh pack all.gpg "$WORK" plan.json img voice.json act.json voice.wav; shred -u "$WORK/voice.wav"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: "${{ inputs.video }}-all", path: all.gpg, retention-days: 1 }
+  draw:
+    needs: join
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 30
+    strategy: { matrix: { part: [1, 2, 3, 4] } }
+    steps:
+      - *code
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { name: "${{ inputs.video }}-all", path: boxes }
+      - run: |
+          which ffmpeg >/dev/null || (sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg >/dev/null)
+          npm install --silent --no-audit --no-fund --ignore-scripts
+      - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: ./box.sh open boxes/all.gpg "$WORK"; rm "$WORK/voice.wav"
+      - run: node draw.mjs "$WORK" part${{ matrix.part }}.mp4 ${{ matrix.part }}/4
+      - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: ./box.sh pack part${{ matrix.part }}.gpg . part${{ matrix.part }}.mp4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: "${{ inputs.video }}-part${{ matrix.part }}", path: "part${{ matrix.part }}.gpg", retention-days: 1 }
+  finish:
+    needs: draw
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 20
+    steps:
+      - *code
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { pattern: "${{ inputs.video }}-*", merge-multiple: true, path: boxes }
+      - run: |
+          which ffmpeg >/dev/null || (sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg >/dev/null)
+          pip install -q faster-whisper==1.2.1 num2words==0.5.14 pyyaml==6.0.5; hf download Systran/faster-whisper-medium >/dev/null
+      - name: Join, sound, listen again
+        env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: |
+          umask 077; mkdir -m 700 "$NIGHT"; trap 'find "$NIGHT" -type f -exec shred -u {} +; rm -rf "$NIGHT"' EXIT
+          ./box.sh open boxes/all.gpg "$WORK"; mv "$WORK/voice.wav" "$NIGHT/"
+          for i in 1 2 3 4; do ./box.sh open boxes/part$i.gpg .; echo "file 'part$i.mp4'"; done > parts.txt
+          ffmpeg -loglevel error -y -f concat -i parts.txt -c copy silent.mp4
+          python finish.py "$WORK" silent.mp4 night.mp4
+          ffmpeg -loglevel error -y -ss 1 -i night.mp4 -frames:v 1 -vf scale=180:320 cover.jpg
+      - name: Preview to the private chat
+        env: { TELEGRAM_BOT_TOKEN: "${{ secrets.TELEGRAM_BOT_TOKEN }}", TELEGRAM_CHAT_ID: "${{ secrets.TELEGRAM_CHAT_ID }}" }
+        run: python send.py "$WORK" night.mp4 cover.jpg
+  held:
+    if: failure()
+    needs: [voice, join, draw, finish]
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 5
+    steps:
+      - *code
+      - env: { TELEGRAM_BOT_TOKEN: "${{ secrets.TELEGRAM_BOT_TOKEN }}", TELEGRAM_CHAT_ID: "${{ secrets.TELEGRAM_CHAT_ID }}", R: "${{ toJSON(needs) }}" }
+        run: |
+          s=$(python3 -c 'import json,os; print(", ".join(k for k,v in json.loads(os.environ["R"]).items() if v["result"]=="failure"))')
+          python send.py --say "🌙 The avatar video $X was held: the step \"$s\" failed. No other voice was used."

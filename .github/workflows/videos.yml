@@ -1,0 +1,61 @@
+# Saving texts/today.yml makes its videos. Only the owner's commits on main count: no pull_request trigger, and the keys live in the environment "night" (main only).
+name: Videos from a text
+on:
+  push: { branches: [main], paths: [texts/today.yml] }
+  workflow_dispatch:
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+env: { PYTHONDONTWRITEBYTECODE: "1", NIGHT: /dev/shm/night, WORK: work/now }
+concurrency: { group: texts, cancel-in-progress: false }
+jobs:
+  read:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 25
+    outputs: { videos: "${{ steps.read.outputs.videos }}" }
+    steps:
+      - &code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { repository: fervaldies/avatar-news, ssh-key: "${{ secrets.READ_KEY }}", persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { path: inbox, persist-credentials: false }
+      - run: pip install -q pillow==12.3.0 pyyaml==6.0.5
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with: { path: told.json, key: "texts-told-${{ github.run_id }}", restore-keys: texts-told- }
+      - name: Check every fact, find photos
+        id: read
+        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", TELEGRAM_BOT_TOKEN: "${{ secrets.TELEGRAM_BOT_TOKEN }}", TELEGRAM_CHAT_ID: "${{ secrets.TELEGRAM_CHAT_ID }}" }
+        run: |
+          python texts.py inbox/texts/today.yml out > /dev/null || true
+          [ -s out/ready.json ] || echo '[]' > out/ready.json
+          grep -q '[^[:space:]]' out/report.txt && python send.py --say "📝 Text received
+          $(cat out/report.txt)"
+          python -c 'import json,os; f="told.json"; a=json.load(open(f)) if os.path.exists(f) else []; json.dump((a+json.load(open("out/used.json")))[-150:],open(f,"w"))'
+          echo "videos=$(cat out/ready.json)" >> "$GITHUB_OUTPUT"
+      - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: mkdir boxes; for x in $(python -c 'import json; print(*json.load(open("out/ready.json")))'); do ./box.sh pack boxes/plan_$x.gpg out/$x plan.json img; done
+      - if: steps.read.outputs.videos != '[]'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: plans, path: boxes, retention-days: 1 }
+  make:
+    needs: read
+    if: needs.read.outputs.videos != '[]'
+    strategy: { fail-fast: false, matrix: { video: "${{ fromJSON(needs.read.outputs.videos) }}" } }
+    uses: ./.github/workflows/one.yml
+    with: { video: "${{ matrix.video }}" }
+    secrets: inherit
+  clean:
+    needs: make                                 # every video is made: the text leaves the public file. One failed = it stays, to try again
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: main, fetch-depth: 0 }
+      - run: |
+          [ "$(git log -1 --format=%H -- texts/today.yml)" = "$(git log -1 --format=%H "$GITHUB_SHA" -- texts/today.yml 2>/dev/null)" ] || { echo "a newer text is there: left alone"; exit 0; }
+          echo '# Paste the text of the videos here (replace this whole line), then Commit.' > texts/today.yml
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "Videos made, text removed" && git push -q
