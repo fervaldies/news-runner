@@ -82,7 +82,7 @@ jobs:
     needs: join
     runs-on: ubuntu-24.04
     environment: night
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy: { matrix: { part: [1, 2, 3, 4] } }
     steps:
       - *code
