@@ -1,7 +1,12 @@
 # The day's news pack to the private chat, for the evenings when no text has been written yet
 name: News pack
 on:
-  schedule: [{ cron: "30 9 * * *" }]
+  schedule:                                     # GitHub starts these late or never, so there are several; only the first one that arrives in the evening sends it
+    - cron: "35 9 * * *"
+    - cron: "5 10 * * *"
+    - cron: "35 10 * * *"
+    - cron: "5 11 * * *"
+    - cron: "35 11 * * *"
   workflow_dispatch:
 permissions: { contents: read }
 defaults: { run: { shell: bash } }
@@ -19,12 +24,19 @@ jobs:
       - run: pip install -q pyyaml==6.0.5
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with: { path: told.json, key: texts-told-none, restore-keys: texts-told- }
-      - env: { TELEGRAM_BOT_TOKEN: "${{ secrets.TELEGRAM_BOT_TOKEN }}", TELEGRAM_CHAT_ID: "${{ secrets.TELEGRAM_CHAT_ID }}", GH_TOKEN: "${{ github.token }}", HOW: "${{ github.event_name }}" }
+      - run: |
+          export TZ=Australia/Sydney; h=$(date +%-H); echo "d=$(date +%F)" >> "$GITHUB_ENV"; date > sent
+          [ "$h" -ge 19 ] && echo "mark=$(date +%F)" >> "$GITHUB_ENV" || echo "mark=late-$GITHUB_RUN_ID" >> "$GITHUB_ENV"
+      - id: sent
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with: { path: sent, key: "pack-sent-${{ env.mark }}" }
+      - env: { TELEGRAM_BOT_TOKEN: "${{ secrets.TELEGRAM_BOT_TOKEN }}", TELEGRAM_CHAT_ID: "${{ secrets.TELEGRAM_CHAT_ID }}", SENT: "${{ steps.sent.outputs.cache-hit }}", GH_TOKEN: "${{ github.token }}", HOW: "${{ github.event_name }}" }
         run: |
           if [ "$HOW" = schedule ]; then
             h=$(TZ=Australia/Sydney date +%-H); [ "$h" -ge 19 ] && [ "$h" -le 23 ] || { echo "GitHub started this too late"; exit 0; }
+            [ "$SENT" != true ] || { echo "sent already"; exit 0; }
             n=$(gh api "repos/$GITHUB_REPOSITORY/commits?path=texts/today.yml&since=$(date -u -d '10 hours ago' +%FT%TZ)" --jq '[.[]|select(.commit.message!="Videos made, text removed")]|length')
             [ "$n" = 0 ] || { echo "a text came today"; exit 0; }
           fi
-          d=$(TZ=Australia/Sydney date +%F); python material.py "news_pack_$d.txt" told.json
+          python material.py "news_pack_$d.txt" told.json
           python send.py --doc "news_pack_$d.txt" "📰 News pack. 1) Send this file to your Claude project Avatar News. 2) Copy its answer. 3) Replace everything in this file and press Commit: https://github.com/$GITHUB_REPOSITORY/edit/main/texts/today.yml"

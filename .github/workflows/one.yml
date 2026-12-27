@@ -81,7 +81,7 @@ jobs:
     needs: draw
     runs-on: ubuntu-24.04
     environment: night
-    timeout-minutes: 20
+    timeout-minutes: 50
     steps:
       - *code
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -98,9 +98,20 @@ jobs:
           ffmpeg -loglevel error -y -f concat -i parts.txt -c copy silent.mp4
           python finish.py "$WORK" silent.mp4 night.mp4
           ffmpeg -loglevel error -y -ss 1 -i night.mp4 -frames:v 1 -vf scale=180:320 cover.jpg
-      - name: Preview to the private chat
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { repository: fervaldies/world_news, path: bot, sparse-checkout: alerts/replicate, persist-credentials: false }
+      - name: Into the posting list (only with the key, and only when AUTOPOST is on or preview)
+        env: { DESK_TOKEN: "${{ secrets.DESK_TOKEN }}", MODE: "${{ vars.AUTOPOST }}" }
+        run: |
+          case "$MODE" in on) f=;; preview) f=--preview;; *) exit 0;; esac
+          [ -n "$DESK_TOKEN" ] || { echo "no key: preview only"; exit 0; }
+          python to_bot.py "$WORK" night.mp4 bot/alerts $f
+      - name: Tell the private chat
         env: { TELEGRAM_BOT_TOKEN: "${{ secrets.TELEGRAM_BOT_TOKEN }}", TELEGRAM_CHAT_ID: "${{ secrets.TELEGRAM_CHAT_ID }}" }
-        run: python send.py "$WORK" night.mp4 cover.jpg
+        run: grep -qs waits "$WORK/when.txt" || python send.py "$WORK" night.mp4 cover.jpg
+      - name: Stay until the bot has it
+        env: { DESK_TOKEN: "${{ secrets.DESK_TOKEN }}" }
+        run: '[ ! -f "$WORK/entry.json" ] || python to_bot.py --keep "$WORK" bot/alerts'
   held:
     if: failure()
     needs: [voice, join, draw, finish]
