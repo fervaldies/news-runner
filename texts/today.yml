@@ -1,1 +1,87 @@
-# Paste the text of the videos here (replace this whole line), then Commit.
+day: "2026-12-27"
+channels:
+  - channel: "australia"
+    stories:
+      - title: "Ship’s fate sealed as semi-submersible sails in to scoop it out of Sydney Harbour"
+        source: "Sydney Morning Herald"
+        url: "https://www.smh.com.au/national/nsw/ship-s-fate-sealed-as-semi-submersible-sails-in-to-scoop-it-out-of-sydney-harbour-20261227-p61nk3.html"
+        photo: ["Cape Don ship Sydney", "Balls Head Sydney", "rusty ship"]
+        place: {name: "Sydney", lat: -33.87, lon: 151.21}
+        es:
+          tag: "SÍDNEY"
+          short: "Barco"
+          lines:
+            - {mood: "surprise", say: "¿Cómo sacas del agua un barco oxidado de 2.000 toneladas? Pues con otro barco debajo.", big: ["2.000 TONELADAS", "OTRO BARCO LO LEVANTARÁ"]}
+            - {mood: "curious", say: "El Cape Don tiene 64 años y podría hundirse. El lunes intentan sacarlo del puerto de Sídney.", big: ["EL CAPE DON", "EN RIESGO DE HUNDIRSE"]}
+          card: {type: "steps", items: [["El barco grande se sumerge", ""], ["El Cape Don se coloca encima", ""], ["Sale el agua y los dos suben", ""]]}
+        en:
+          tag: "SYDNEY"
+          short: "Ship"
+          lines:
+            - {mood: "surprise", say: "How do you lift a rusty 2,000-tonne ship out of the water? You put another ship under it.", big: ["2,000 TONNES", "LIFTED BY ANOTHER SHIP"]}
+            - {mood: "curious", say: "The Cape Don is 64 years old and could sink. On Monday, they'll try to get it out of Sydney Harbour.", big: ["THE CAPE DON", "AT RISK OF SINKING"]}
+          card: {type: "steps", items: [["The big ship goes under", ""], ["The Cape Don floats over it", ""], ["Water out, and both rise", ""]]}
+      - title: "Perth AI freeway cameras fine 2,600 drivers in two weeks"
+        source: "ABC"
+        url: "https://www.abc.net.au/news/2026-12-27/new-mitchell-freeway-ai-cameras-fine-drivers-/107539074"
+        photo: ["Mitchell Freeway Perth", "Perth freeway", "speed camera"]
+        place: {name: "Perth", lat: -31.95, lon: 115.86}
+        es:
+          tag: "PERTH"
+          short: "Multas"
+          lines:
+            - {mood: "warn", say: "Dos cámaras con inteligencia artificial. Dos semanas. ¡2.631 conductores pillados!", big: ["2.631 CONDUCTORES", "EN SOLO 2 SEMANAS"]}
+            - {mood: "curious", say: "Lo que más cazan en esta autopista de Perth es el móvil al volante: 500 dólares de multa, como mínimo.", big: ["MÓVIL AL VOLANTE", "DESDE 500 DÓLARES"]}
+          card: {type: "receipt", title: "MULTAS POR", rows: [["Móvil", "1.142"], ["Cinturón", "876"], ["Velocidad", "613"]], total: ["Total", "2.631"]}
+        en:
+          tag: "PERTH"
+          short: "Fines"
+          lines:
+            - {mood: "warn", say: "Two AI cameras. Two weeks. 2,631 drivers caught!", big: ["2,631 DRIVERS", "IN JUST 2 WEEKS"]}
+            - {mood: "curious", say: "What they catch most on this Perth freeway is phones at the wheel. That's a 500 dollar fine, at least.", big: ["PHONE AT THE WHEEL", "FROM $500"]}
+          card: {type: "receipt", title: "FINES FOR", rows: [["Phone", "1,142"], ["Seatbelt", "876"], ["Speeding", "613"]], total: ["Total", "2,631"]}
+      - title: "Up to $88 a swim: Victorian council latest to consider closing or scaling back public pools over cost"
+        source: "The Guardian"
+        url: "https://www.theguardian.com/australia-news/2026/dec/27/up-to-88-per-swim-victorian-council-latest-to-consider-closing-or-scaling-back-public-pools-over-cost"
+        photo: ["swimming pool Victoria Australia", "public swimming pool Australia", "swimming pool lanes"]
+        es:
+          tag: "PISCINAS"
+          short: "Piscinas"
+          lines:
+            - {mood: "surprise", say: "Hay piscinas en Australia donde cada visita le cuesta al ayuntamiento hasta 88 dólares.", big: ["HASTA 88 DÓLARES", "POR CADA VISITA"]}
+            - {mood: "serious", say: "Son cinco, en pueblos de Victoria, y podrían cerrar. En todo el país, 500 necesitan arreglos o recambio.", big: ["5 PISCINAS EN RIESGO", "500 EN TODO EL PAÍS"]}
+          card: {type: "file", title: "Piscinas públicas", rows: [["Por arreglar o cambiar", "500"], ["Coste estimado", "13.400 millones de dólares"]]}
+        en:
+          tag: "POOLS"
+          short: "Pools"
+          lines:
+            - {mood: "surprise", say: "In some Australian pools, every single visit costs the council up to 88 dollars.", big: ["UP TO $88", "FOR EVERY VISIT"]}
+            - {mood: "serious", say: "Five of them, in small Victorian towns, could close. Across the country, 500 need repairs or replacing.", big: ["5 POOLS AT RISK", "500 ACROSS AUSTRALIA"]}
+          card: {type: "file", title: "Public pools", rows: [["To repair or replace", "500"], ["Estimated cost", "$13.4 billion"]]}
+      - title: "End of an era as beloved Adelaide craft store closes after 45 years"
+        source: "ABC"
+        url: "https://www.abc.net.au/news/2026-12-27/glenelg-craft-store-closes-after-four-decades-south-australia/107538992"
+        photo: ["Glenelg Adelaide", "yarn shop", "knitting wool"]
+        place: {name: "Adelaide", lat: -34.93, lon: 138.6}
+        es:
+          tag: "ADELAIDA"
+          short: "Lanas"
+          lines:
+            - {mood: "warm", say: "Tiene 80 años y acaba de cerrar su tienda de lanas, después de 45 años detrás del mostrador.", big: ["45 AÑOS DE LANAS", "Y AHORA, JUBILADA"]}
+            - {mood: "playful", say: "Barbara tejía hasta bufandas para los hinchas de los Adelaide Crows. ¿Y ahora? ¡Quiere dar clases!", big: ["BARBARA NOLL", "AHORA QUIERE ENSEÑAR"]}
+          card: {type: "object", kind: "shop", big: "45 AÑOS", small: "junto a la playa"}
+        en:
+          tag: "ADELAIDE"
+          short: "Yarn"
+          lines:
+            - {mood: "warm", say: "She's 80, and she has just closed her yarn shop after 45 years behind the counter.", big: ["45 YEARS OF YARN", "AND NOW, RETIRED"]}
+            - {mood: "playful", say: "Barbara even knitted scarves for Adelaide Crows fans. And now? She wants to teach!", big: ["BARBARA NOLL", "NEXT STOP: TEACHING"]}
+          card: {type: "object", kind: "shop", big: "45 YEARS", small: "by the beach"}
+    es:
+      ask: {say: "¿Qué salvarías tú: la piscina de tu pueblo o la tienda de lanas?", big: ["¿LA PISCINA", "O LAS LANAS?"], options: ["La piscina", "Las lanas"]}
+      caption: "Un barco que levanta a otro barco, dos cámaras muy ocupadas en Perth, piscinas en apuros y una despedida con mucha lana: así está hoy Australia."
+      tags: ["#Australia", "#NoticiasAustralia", "#Sídney", "#Perth", "#Adelaida"]
+    en:
+      ask: {say: "Which one would you save: your local pool or the yarn shop?", big: ["THE POOL", "OR THE YARN SHOP?"], options: ["The pool", "The yarn shop"]}
+      caption: "A ship that lifts another ship, two very busy cameras in Perth, pools in trouble and a woolly goodbye: Australia today."
+      tags: ["#Australia", "#AustraliaNews", "#Sydney", "#Perth", "#Adelaide"]
