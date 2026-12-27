@@ -111,7 +111,9 @@ jobs:
           python to_bot.py "$WORK" night.mp4 bot/alerts $f
       - name: Tell the private chat
         env: { TELEGRAM_BOT_TOKEN: "${{ secrets.TELEGRAM_BOT_TOKEN }}", TELEGRAM_CHAT_ID: "${{ secrets.TELEGRAM_CHAT_ID }}" }
-        run: grep -qs waits "$WORK/when.txt" || python send.py "$WORK" night.mp4 cover.jpg
+        run: |
+          if grep -qs "in the list already" "$WORK/when.txt"; then python send.py --say "🔁 $X wasn't scheduled again: at least half of its stories are already in the posting list or posted in the last 4 days."; exit 0; fi
+          grep -qs waits "$WORK/when.txt" || python send.py "$WORK" night.mp4 cover.jpg
       - name: Stay until the bot has it
         env: { DESK_TOKEN: "${{ secrets.DESK_TOKEN }}" }
         run: '[ ! -f "$WORK/entry.json" ] || python to_bot.py --keep "$WORK" bot/alerts'

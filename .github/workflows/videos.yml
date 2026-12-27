@@ -1,12 +1,16 @@
-# Saving texts/today.yml makes its videos. Only the owner's commits on main count: no pull_request trigger, and the keys live in the environment "night" (main only).
+# Saving texts/today.yml makes its videos. The laptop starts it at 23:00 with "evening": then the text is read from the private repo (evening/<day>.yml). Only the owner's commits on main count: no pull_request trigger, and the keys live in the environment "night" (main only).
 name: Videos from a text
+run-name: "${{ inputs.evening && format('Evening text {0}', inputs.evening) || 'Text from the file' }}"
 on:
   push: { branches: [main], paths: [texts/today.yml] }
   workflow_dispatch:
+    inputs:
+      evening: { type: string, default: "", description: "Day of the laptop's text (empty = the file)" }
+      wait: { type: string, default: "0", description: "Minutes to wait, so it can be cancelled" }
 permissions: { contents: read }
 defaults: { run: { shell: bash } }
 env: { PYTHONDONTWRITEBYTECODE: "1", NIGHT: /dev/shm/night, WORK: work/now }
-concurrency: { group: texts, cancel-in-progress: false }
+concurrency: { group: "texts-${{ inputs.evening && 'evening' || 'file' }}", cancel-in-progress: false }
 jobs:
   read:
     if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
@@ -25,11 +29,20 @@ jobs:
         with: { path: told.json, key: "texts-told-${{ github.run_id }}", restore-keys: texts-told- }
       - name: Check every fact, find photos
         id: read
-        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", TELEGRAM_BOT_TOKEN: "${{ secrets.TELEGRAM_BOT_TOKEN }}", TELEGRAM_CHAT_ID: "${{ secrets.TELEGRAM_CHAT_ID }}" }
+        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", TELEGRAM_BOT_TOKEN: "${{ secrets.TELEGRAM_BOT_TOKEN }}", TELEGRAM_CHAT_ID: "${{ secrets.TELEGRAM_CHAT_ID }}", EVENING: "${{ inputs.evening }}", WAIT: "${{ inputs.wait }}" }
         run: |
-          python texts.py inbox/texts/today.yml out > /dev/null || true
+          f=inbox/texts/today.yml; t="📝 Text received"
+          if [ -n "$EVENING" ]; then
+            [[ "$EVENING" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || exit 1
+            f="evening/$EVENING.yml"; t="🌙 Your laptop wrote tonight's text"
+          fi
+          python texts.py "$f" out > /dev/null || true
           [ -s out/ready.json ] || echo '[]' > out/ready.json
-          grep -q '[^[:space:]]' out/report.txt && python send.py --say "📝 Text received
+          if [ -n "$EVENING" ]; then
+            cp "$f" "avatar_text_$EVENING.txt"; python send.py --doc "avatar_text_$EVENING.txt" "$t: this file."
+            [ "${WAIT:-0}" = 0 ] || t="$t. The videos start in $WAIT minutes and are posted by themselves. To stop them: open this and press Cancel run (Cancel workflow): https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi
+          grep -q '[^[:space:]]' out/report.txt && python send.py --say "$t
           $(cat out/report.txt)"
           python -c 'import json,os; f="told.json"; a=json.load(open(f)) if os.path.exists(f) else []; json.dump((a+json.load(open("out/used.json")))[-150:],open(f,"w"))'
           echo "videos=$(cat out/ready.json)" >> "$GITHUB_OUTPUT"
@@ -38,14 +51,23 @@ jobs:
       - if: steps.read.outputs.videos != '[]'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: { name: plans, path: boxes, retention-days: 1 }
-  make:
+  wait:                                         # always runs (0 minutes as a rule): a skipped job would skip the next ones too
     needs: read
+    if: needs.read.outputs.videos != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - env: { WAIT: "${{ inputs.wait }}" }
+        run: '[[ "${WAIT:-0}" =~ ^[0-9]{1,2}$ ]] || exit 1; sleep "$(( 10#${WAIT:-0} > 60 ? 3600 : 10#${WAIT:-0} * 60 ))"'
+  make:
+    needs: [read, wait]
     if: needs.read.outputs.videos != '[]'
     strategy: { fail-fast: false, matrix: { video: "${{ fromJSON(needs.read.outputs.videos) }}" } }
     uses: ./.github/workflows/one.yml
     with: { video: "${{ matrix.video }}" }
     secrets: inherit
   clean:
+    if: "${{ success() && !inputs.evening }}"
     needs: make                                 # every video is made: the text leaves the public file. One failed = it stays, to try again
     runs-on: ubuntu-24.04
     timeout-minutes: 5
