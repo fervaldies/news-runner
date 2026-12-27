@@ -8,7 +8,7 @@ defaults: { run: { shell: bash } }
 env: { PYTHONDONTWRITEBYTECODE: "1", NIGHT: /dev/shm/night, WORK: work/now, X: "${{ inputs.video }}" }
 jobs:
   voice:
-    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    if: github.ref == 'refs/heads/main' && (github.actor == github.repository_owner || (github.actor == 'github-actions[bot]' && github.event_name == 'workflow_dispatch'))
     runs-on: ubuntu-24.04
     environment: night
     timeout-minutes: 45
