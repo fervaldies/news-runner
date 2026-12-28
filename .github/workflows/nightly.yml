@@ -36,7 +36,7 @@ jobs:
     needs: write
     runs-on: ubuntu-24.04
     environment: night
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy: { matrix: { part: [1, 2] } }
     steps:
       - *code
@@ -47,9 +47,13 @@ jobs:
         with: { python-version: "3.11" }
       - name: Install and public models
         run: |
-          sudo apt-get update -q >/dev/null && sudo apt-get install -yq sox ffmpeg >/dev/null
-          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-          pip install -q -r requirements.txt
+          # a stuck download starts again: on 28 Dec 2026 one machine lost 25 minutes here
+          again() { for s in 180 240 600; do date +"%T $1 $2 $3" >&2; timeout -k 10 $s "$@" && return 0; sleep 5; done; return 1; }
+          echo 'Acquire::http::Timeout "20"; Acquire::https::Timeout "20"; Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/99quick >/dev/null
+          again sudo apt-get update -q >/dev/null; again sudo apt-get install -yq sox ffmpeg >/dev/null
+          again pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          again pip install -q -r requirements.txt
+          date +"%T models"
           hf download Qwen/Qwen3-TTS-12Hz-1.7B-Base --local-dir model >/dev/null
           hf download Systran/faster-whisper-medium >/dev/null; hf download Systran/faster-whisper-small >/dev/null
       - name: Speak
