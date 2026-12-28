@@ -1,0 +1,29 @@
+# 🎙️ An avatar video about a topic Fer typed in Telegram (world_news/alerts/desk_avatar.py). Claude Code writes it on the Pro plan, videos.yml makes it, the bot posts it or shows it first.
+# Only the order's number is here: the topic waits in the private repo and is never printed.
+name: Avatar video
+run-name: "Avatar video ${{ inputs.id }}"
+on:
+  workflow_dispatch:
+    inputs:
+      id: { type: string, required: true, description: "The order's number in the private list" }
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+env: { PYTHONDONTWRITEBYTECODE: "1", NIGHT: /dev/shm/night, WORK: work/now }
+concurrency: { group: "ask-${{ inputs.id }}", cancel-in-progress: false }
+jobs:
+  write:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 60
+    permissions: { contents: read, actions: write }      # actions: only to start videos.yml
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { repository: fervaldies/avatar-news, ssh-key: "${{ secrets.READ_KEY }}", persist-credentials: false }
+      - run: pip install -q pillow==12.3.0 pyyaml==6.0.5; npm install -g --silent --no-audit --no-fund @anthropic-ai/claude-code@2.1.358; claude --version
+      - id: write
+        env: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}", GH_TOKEN: "${{ secrets.DESK_TOKEN }}", RUN_TOKEN: "${{ github.token }}", ID: "${{ inputs.id }}" }
+        run: python ask.py
+      - if: failure() || cancelled()
+        env: { TELEGRAM_BOT_TOKEN: "${{ secrets.TELEGRAM_BOT_TOKEN }}", TELEGRAM_CHAT_ID: "${{ secrets.TELEGRAM_CHAT_ID }}", WHY: "${{ steps.write.outputs.why }}" }
+        run: 'python send.py --say "🎙️ Your avatar video was not made: ${WHY:-GitHub stopped before the text was ready}. Nothing was posted. You can ask for it again with 🎙️ Avatar video."'

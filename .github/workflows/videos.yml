@@ -33,7 +33,7 @@ jobs:
         run: |
           f=inbox/texts/today.yml; t="📝 Text received"
           if [ -n "$EVENING" ]; then
-            [[ "$EVENING" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}(-(au|world|eu)(-deep)?_(es|en))?$ ]] || exit 1
+            [[ "$EVENING" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}(-(au|world|eu)(-deep)?_(es|en)|-ask-[a-z0-9]{6})?$ ]] || exit 1
             f="evening/$EVENING.yml"; t="🌙 Your laptop wrote the missing videos"
             if [ ! -f "$f" ]; then mkdir -p evening; gh api -H "Accept: application/vnd.github.raw+json" "repos/fervaldies/news-metrics/contents/avatar_texts/$EVENING.yml?ref=alerts-state" > "$f"; t="📝 GitHub wrote the next videos"; fi
           fi
