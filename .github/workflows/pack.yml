@@ -6,7 +6,7 @@ run-name: "${{ inputs.videos && format('Write {0}', inputs.videos) || (inputs.tr
 on:
   workflow_dispatch:
     inputs:
-      videos: { type: string, default: "", description: "Videos to write, like: au_es au_en (empty = the news pack)" }
+      videos: { type: string, default: "", description: "Videos to write, like: au_es au_en or au-deep_es (one story, a trial reel). Empty = the news pack" }
       trial: { type: boolean, default: false, description: "Try the writer: it starts no video" }
 permissions: { contents: read }
 defaults: { run: { shell: bash } }
@@ -29,7 +29,7 @@ jobs:
       - id: write
         continue-on-error: true
         env: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}", GH_TOKEN: "${{ secrets.DESK_TOKEN }}", RUN_TOKEN: "${{ github.token }}", VIDEOS: "${{ inputs.videos }}", TRY: "${{ inputs.trial }}" }
-        run: python evening.py --cloud $([ "$TRY" != true ] || echo --dry)
+        run: 'case "$VIDEOS" in *-deep*) f=deep.py;; *) f="evening.py --cloud";; esac; python $f $([ "$TRY" != true ] || echo --dry)'
       - if: inputs.trial
         env: { TELEGRAM_BOT_TOKEN: "${{ secrets.TELEGRAM_BOT_TOKEN }}", TELEGRAM_CHAT_ID: "${{ secrets.TELEGRAM_CHAT_ID }}", WHY: "${{ steps.write.outputs.why }}" }
         run: |
@@ -50,6 +50,7 @@ jobs:
         with: { path: told.json, key: texts-told-none, restore-keys: texts-told- }
       - env: { TELEGRAM_BOT_TOKEN: "${{ secrets.TELEGRAM_BOT_TOKEN }}", TELEGRAM_CHAT_ID: "${{ secrets.TELEGRAM_CHAT_ID }}", VIDEOS: "${{ inputs.videos }}", WHY: "${{ needs.write.outputs.why }}" }
         run: |
+          case "$VIDEOS" in *-deep*) python send.py --say "🎭 No avatar trial for $VIDEOS this time: ${WHY:-unknown reason}. The next one is tomorrow."; exit 0;; esac
           d=$(TZ=Australia/Sydney date +%F); w=""; [ -z "$VIDEOS" ] || { export QUIET=1; w=" (GitHub could not write $VIDEOS: ${WHY:-unknown reason})"; }
           python material.py "news_pack_$d.txt" told.json
           python send.py --doc "news_pack_$d.txt" "📰 News pack$w. 1) Send this file to your Claude project Avatar News. 2) Copy its answer. 3) Replace everything in this file and press Commit: https://github.com/$GITHUB_REPOSITORY/edit/main/texts/today.yml"

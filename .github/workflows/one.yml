@@ -104,7 +104,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { repository: fervaldies/world_news, path: bot, sparse-checkout: alerts/replicate, persist-credentials: false }
       - name: Into the posting list (only with the key, and only when AUTOPOST is on or preview)
-        env: { DESK_TOKEN: "${{ secrets.DESK_TOKEN }}", MODE: "${{ vars.AUTOPOST }}" }
+        env: { DESK_TOKEN: "${{ secrets.DESK_TOKEN }}", MODE: "${{ contains(inputs.video, '-deep') && (vars.AVATAR_TRIAL || 'preview') || vars.AUTOPOST }}" }
         run: |
           case "$MODE" in on) f=;; preview) f=--preview;; *) exit 0;; esac
           [ -n "$DESK_TOKEN" ] || { echo "no key: preview only"; exit 0; }
