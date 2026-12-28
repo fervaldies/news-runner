@@ -13,7 +13,7 @@ defaults: { run: { shell: bash } }
 env: { PYTHONDONTWRITEBYTECODE: "1", NIGHT: /dev/shm/night, WORK: work/now }
 jobs:
   write:
-    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && (inputs.videos != '' || inputs.trial)
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && (inputs.trial || (inputs.videos != '' && vars.AVATAR_NEWS != 'off'))      # gh variable set AVATAR_NEWS -b off = the bot's starts do nothing
     runs-on: ubuntu-24.04
     environment: night
     timeout-minutes: 45
@@ -37,7 +37,7 @@ jobs:
           if [ -n "$f" ]; then cp "$f" trial_text.txt; python send.py --doc trial_text.txt "🧪 Trial: Claude Code wrote this on GitHub with your Pro plan. No video is made and nothing is posted."; else python send.py --say "🧪 The trial on GitHub didn't work: $WHY"; exit 1; fi
   pack:
     needs: write
-    if: "${{ !cancelled() && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && !inputs.trial && needs.write.outputs.sent != 'yes' }}"
+    if: "${{ !cancelled() && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && !inputs.trial && needs.write.outputs.sent != 'yes' && !(inputs.videos != '' && vars.AVATAR_NEWS == 'off') }}"
     runs-on: ubuntu-24.04
     environment: night
     timeout-minutes: 15
