@@ -1,0 +1,23 @@
+# 🏰 Hola Boadilla: reads the official pages (town hall, Palace, AEMET, BOCM) and puts up to 3 ideas a day in the private list. The Telegram bot starts it at 8, 13 and 18 h (Madrid).
+# No AI here, and nothing is posted: Fer taps "Make it" on an idea.
+name: Boadilla ideas
+on: { workflow_dispatch: {} }
+permissions: { contents: read }
+env: { PYTHONDONTWRITEBYTECODE: "1" }
+concurrency: { group: boadilla-ideas, cancel-in-progress: false }
+jobs:
+  find:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { repository: fervaldies/avatar-news, ssh-key: "${{ secrets.READ_KEY }}", persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { repository: fervaldies/avatar-news, ref: boadilla-photos, path: boadilla/photos, sparse-checkout: index.json, sparse-checkout-cone-mode: false, ssh-key: "${{ secrets.READ_KEY }}", persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { repository: fervaldies/world_news, path: bot, sparse-checkout: alerts, persist-credentials: false }
+      - run: pip install -q pyyaml==6.0.5 pillow==12.3.0
+      - env: { DESK_TOKEN: "${{ secrets.DESK_TOKEN }}" }
+        run: python boadilla/ideas.py find

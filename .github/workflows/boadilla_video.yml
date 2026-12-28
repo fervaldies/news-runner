@@ -1,0 +1,166 @@
+# 🏰 One Hola Boadilla video, from Fer's tap in Telegram to the finished video back in Telegram. Nothing is posted here.
+# Claude Code writes on the Pro plan (only a web search, no other key in that step) → boadilla/boa.py checks every number and name in the official pages → Fer's voice → four machines draw → a second listener → the private queue.
+# The same steps as one.yml (avatar news): a repair there is needed here too. Only the idea's number is shown in public.
+name: Boadilla video
+run-name: "Boadilla ${{ inputs.id }}"
+on:
+  workflow_dispatch:
+    inputs:
+      id: { type: string, required: true, description: "The idea's number in the private list" }
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+env: { PYTHONDONTWRITEBYTECODE: "1", NIGHT: /dev/shm/night, WORK: work/now, ID: "${{ inputs.id }}" }
+concurrency: { group: "boadilla-${{ inputs.id }}", cancel-in-progress: false }
+jobs:
+  write:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 45
+    outputs: { lang: "${{ steps.check.outputs.lang }}" }
+    steps:
+      - &code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { repository: fervaldies/avatar-news, ssh-key: "${{ secrets.READ_KEY }}", persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { repository: fervaldies/avatar-news, ref: boadilla-photos, path: boadilla/photos, ssh-key: "${{ secrets.READ_KEY }}", persist-credentials: false }
+      - &bot
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { repository: fervaldies/world_news, path: bot, sparse-checkout: alerts, persist-credentials: false }
+      - run: pip install -q pyyaml==6.0.5 pillow==12.3.0; npm install -g --silent --no-audit --no-fund @anthropic-ai/claude-code@2.1.358; claude --version
+      - env: { DESK_TOKEN: "${{ secrets.DESK_TOKEN }}" }
+        run: umask 077; python boadilla/ideas.py get "$ID" idea.json
+      - name: Write
+        env: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}" }
+        run: python boadilla/write.py idea.json text.yml
+      - name: Check the facts once more and make the plan
+        id: check
+        run: |
+          python boadilla/boa.py text.yml "$WORK" > /dev/null || { cp "$WORK/report.txt" text.yml.why; echo "held: the reason is in the private list"; exit 1; }
+          python -c "import json; print('lang=' + json.load(open('$WORK/plan.json'))['lang'])" >> "$GITHUB_OUTPUT"
+      - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: mkdir boxes; ./box.sh pack boxes/plan_boadilla.gpg "$WORK" plan.json post.json img
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: plan, path: boxes, retention-days: 1 }
+      - if: failure()
+        env: { DESK_TOKEN: "${{ secrets.DESK_TOKEN }}" }
+        run: python boadilla/ideas.py failed "$ID" text.yml.why
+  voice:
+    needs: write
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 75
+    strategy: { fail-fast: false, matrix: { part: [1, 2] } }
+    steps:
+      - *code
+      - &plan
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { name: plan, path: boxes }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: { python-version: "3.11" }
+      - name: Install and public models
+        run: |
+          # a stuck download starts again: on 28 Dec 2026 one machine lost 25 minutes here
+          again() { for s in 180 240 600; do date +"%T $1 $2 $3" >&2; timeout -k 10 $s "$@" && return 0; sleep 5; done; return 1; }
+          echo 'Acquire::http::Timeout "20"; Acquire::https::Timeout "20"; Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/99quick >/dev/null
+          again sudo apt-get update -q >/dev/null; again sudo apt-get install -yq sox ffmpeg >/dev/null
+          again pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          again pip install -q -r requirements.txt
+          date +"%T models"
+          hf download Qwen/Qwen3-TTS-12Hz-1.7B-Base --local-dir model >/dev/null
+          hf download Systran/faster-whisper-medium >/dev/null; hf download Systran/faster-whisper-small >/dev/null
+      - name: Speak
+        env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: |
+          umask 077; mkdir -m 700 "$NIGHT"; trap '[ ! -f "$NIGHT/trouble.json" ] || ./box.sh pack trouble${{ matrix.part }}.gpg "$NIGHT" trouble.json || true; find "$NIGHT" -type f -exec shred -u {} +; rm -rf "$NIGHT"' EXIT
+          ./box.sh open boxes/plan_boadilla.gpg "$WORK"; ./box.sh open "voice/${{ needs.write.outputs.lang }}.gpg" "$NIGHT/refs"
+          VOICE_MODEL=model FER_VOICE_THREADS=4 python say.py speak "$WORK" ${{ matrix.part }}/2 2
+          ./box.sh pack said${{ matrix.part }}.gpg "$NIGHT" made
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: "boadilla-said${{ matrix.part }}", path: "said${{ matrix.part }}.gpg", retention-days: 1 }
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: "boadilla-trouble${{ matrix.part }}", path: "trouble${{ matrix.part }}.gpg", retention-days: 1, if-no-files-found: ignore }
+  join:
+    needs: [write, voice]
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 10
+    steps:
+      - *code
+      - *plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { pattern: "boadilla-*", merge-multiple: true, path: boxes }
+      - run: pip install -q librosa==0.11.0 soundfile==0.14.0 num2words==0.5.14 pyyaml==6.0.5
+      - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: |
+          umask 077; mkdir -m 700 "$NIGHT"; trap 'find "$NIGHT" -type f -exec shred -u {} +; rm -rf "$NIGHT"' EXIT
+          ./box.sh open boxes/plan_boadilla.gpg "$WORK"; for i in 1 2; do ./box.sh open boxes/said$i.gpg "$NIGHT"; done
+          python say.py join "$WORK"; python act.py "$WORK"; cp "$NIGHT/voice.wav" "$WORK/"
+          ./box.sh pack all.gpg "$WORK" plan.json post.json img voice.json act.json voice.wav; shred -u "$WORK/voice.wav"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: "boadilla-all", path: all.gpg, retention-days: 1 }
+  draw:
+    needs: join
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 60
+    strategy: { matrix: { part: [1, 2, 3, 4] } }
+    steps:
+      - *code
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { name: "boadilla-all", path: boxes }
+      - run: |
+          which ffmpeg >/dev/null || (sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg >/dev/null)
+          npm install --silent --no-audit --no-fund --ignore-scripts
+      - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: ./box.sh open boxes/all.gpg "$WORK"; rm "$WORK/voice.wav"
+      - run: node draw.mjs "$WORK" part${{ matrix.part }}.mp4 ${{ matrix.part }}/4
+      - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: ./box.sh pack part${{ matrix.part }}.gpg . part${{ matrix.part }}.mp4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: "boadilla-part${{ matrix.part }}", path: "part${{ matrix.part }}.gpg", retention-days: 1 }
+  finish:
+    needs: draw
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 50
+    steps:
+      - *code
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { pattern: "boadilla-*", merge-multiple: true, path: boxes }
+      - run: |
+          which ffmpeg >/dev/null || (sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg >/dev/null)
+          pip install -q faster-whisper==1.2.1 num2words==0.5.14 pyyaml==6.0.5; hf download Systran/faster-whisper-medium >/dev/null
+      - name: Join, sound, listen again
+        env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: |
+          umask 077; mkdir -m 700 "$NIGHT"; trap '[ ! -f "$NIGHT/trouble.json" ] || ./box.sh pack trouble3.gpg "$NIGHT" trouble.json || true; find "$NIGHT" -type f -exec shred -u {} +; rm -rf "$NIGHT"' EXIT
+          ./box.sh open boxes/all.gpg "$WORK"; mv "$WORK/voice.wav" "$NIGHT/"
+          for i in 1 2 3 4; do ./box.sh open boxes/part$i.gpg .; echo "file 'part$i.mp4'"; done > parts.txt
+          ffmpeg -loglevel error -y -f concat -i parts.txt -c copy silent.mp4
+          python finish.py "$WORK" silent.mp4 night.mp4
+      - *bot
+      - name: Into the private queue (the bot shows it to Fer)
+        env: { DESK_TOKEN: "${{ secrets.DESK_TOKEN }}" }
+        run: python boadilla/to_queue.py "$WORK" night.mp4 "$ID"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: boadilla-trouble3, path: "trouble3.gpg", retention-days: 1, if-no-files-found: ignore }
+  held:                                         # why it was held, for the bot, and the private list of sentences the voice said wrong
+    if: "${{ !cancelled() && needs.write.result != 'skipped' }}"
+    needs: [write, voice, join, draw, finish]
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 5
+    steps:
+      - *code
+      - *bot
+      - continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { pattern: "boadilla-trouble*", merge-multiple: true, path: boxes }
+      - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}", DESK_TOKEN: "${{ secrets.DESK_TOKEN }}", R: "${{ toJSON(needs) }}" }
+        run: |
+          umask 077; mkdir -m 700 "$NIGHT"; trap 'rm -rf "$NIGHT"' EXIT
+          for i in 1 2 3; do [ ! -f boxes/trouble$i.gpg ] || ./box.sh open boxes/trouble$i.gpg "$NIGHT/$i"; done
+          python3 boadilla/ideas.py held "$ID" "$NIGHT"
