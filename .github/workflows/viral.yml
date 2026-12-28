@@ -1,0 +1,91 @@
+# 🔁 One viral video, tapped by Fer in Telegram (world_news/alerts/desk_replicate.py): Claude Code writes our own version on the Pro plan, four machines draw it, the bot posts it.
+# Claude's step sees only the Pro token; the steps that draw have no key that can post. Up to 3 minutes of video.
+name: Viral video
+run-name: "Viral ${{ inputs.id }}"
+on:
+  workflow_dispatch:
+    inputs:
+      id: { type: string, required: true, description: "The order's id in the bot's list" }
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+env: { PYTHONDONTWRITEBYTECODE: "1", NIGHT: /dev/shm/night, WORK: work/now }
+concurrency: { group: "viral-${{ inputs.id }}", cancel-in-progress: false }
+jobs:
+  write:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 60
+    outputs: { why: "${{ steps.fetch.outputs.why || steps.write.outputs.why }}" }
+    steps:
+      - &code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { repository: fervaldies/avatar-news, ssh-key: "${{ secrets.READ_KEY }}", persist-credentials: false }
+      - &bot
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { repository: fervaldies/world_news, path: bot, sparse-checkout: alerts, persist-credentials: false }
+      - run: pip install -q pyyaml==6.0.5; npm install -g --silent --no-audit --no-fund @anthropic-ai/claude-code@2.1.358; claude --version
+      - id: fetch
+        env: { DESK_TOKEN: "${{ secrets.DESK_TOKEN }}", ID: "${{ inputs.id }}" }
+        run: python viral.py fetch "$ID" out
+      - id: write
+        env: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}" }
+        run: python viral.py write out bot/alerts
+      - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: mkdir boxes; ./box.sh pack boxes/plan.gpg out plan.json item.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: viral-plan, path: boxes, retention-days: 1 }
+  draw:
+    needs: write
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 120
+    strategy: { fail-fast: true, matrix: { v: [en_normal, en_trial, es_normal, es_trial] } }
+    steps:
+      - *code
+      - *bot
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { name: viral-plan, path: boxes }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: "22", cache: npm, cache-dependency-path: bot/alerts/quick/package-lock.json }
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with: { path: ~/.cache/hyperframes/chrome, key: hyperframes-chrome-0.10.46 }
+      - env: { HYPERFRAMES_TELEMETRY: "0", DO_NOT_TRACK: "1" }
+        run: |
+          (sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg) > /dev/null & (cd bot/alerts/quick; npm ci --no-audit --no-fund --loglevel=error; npx hyperframes browser ensure) & pip install -q numpy edge-tts; wait; ffmpeg -version | head -1
+      - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: ./box.sh open boxes/plan.gpg out
+      - env: { V: "${{ matrix.v }}", HYPERFRAMES_TELEMETRY: "0", DO_NOT_TRACK: "1" }
+        run: python viral.py draw out bot/alerts "$V"
+      - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}", V: "${{ matrix.v }}" }
+        run: mkdir -p done; ./box.sh pack "done/$V.gpg" out "$V.mp4" "$V.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: "viral-${{ matrix.v }}", path: done, retention-days: 1, compression-level: 0 }
+  finish:
+    needs: draw
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 40
+    outputs: { why: "${{ steps.finish.outputs.why }}" }
+    steps:
+      - *code
+      - *bot
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { pattern: "viral-*", path: boxes, merge-multiple: true }
+      - run: (sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg) > /dev/null; pip install -q numpy edge-tts
+      - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
+        run: for f in boxes/*.gpg; do ./box.sh open "$f" out; done
+      - id: finish
+        env: { DESK_TOKEN: "${{ secrets.DESK_TOKEN }}", GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}" }
+        run: python viral.py finish out bot/alerts
+  failed:
+    needs: [write, draw, finish]
+    if: "${{ always() && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && needs.finish.result != 'success' }}"
+    runs-on: ubuntu-24.04
+    environment: night
+    timeout-minutes: 10
+    steps:
+      - *code
+      - *bot
+      - env: { DESK_TOKEN: "${{ secrets.DESK_TOKEN }}", ID: "${{ inputs.id }}", WHY: "${{ needs.write.outputs.why || needs.finish.outputs.why || 'the video could not be made' }}" }
+        run: python viral.py failed "$ID" "$WHY" bot/alerts
