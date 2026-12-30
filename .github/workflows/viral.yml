@@ -52,7 +52,7 @@ jobs:
         with: { path: ~/.cache/hyperframes/chrome, key: hyperframes-chrome-0.10.46 }
       - env: { HYPERFRAMES_TELEMETRY: "0", DO_NOT_TRACK: "1" }
         run: |
-          (sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg) > /dev/null & (cd bot/alerts/quick; npm ci --no-audit --no-fund --loglevel=error; npx hyperframes browser ensure) & pip install -q numpy edge-tts; wait; ffmpeg -version | head -1
+          ./tools.sh ffmpeg & (cd bot/alerts/quick; npm ci --no-audit --no-fund --loglevel=error; npx hyperframes browser ensure) & pip install -q numpy edge-tts; wait; ffmpeg -version | head -1
       - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
         run: ./box.sh open boxes/plan.gpg out
       - env: { V: "${{ matrix.v }}", HYPERFRAMES_TELEMETRY: "0", DO_NOT_TRACK: "1" }
@@ -72,7 +72,7 @@ jobs:
       - *bot
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: { pattern: "viral-*", path: boxes, merge-multiple: true }
-      - run: (sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg) > /dev/null; pip install -q numpy edge-tts
+      - run: ./tools.sh ffmpeg; pip install -q numpy edge-tts
       - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
         run: for f in boxes/*.gpg; do ./box.sh open "$f" out; done
       - id: finish

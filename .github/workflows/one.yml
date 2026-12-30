@@ -26,8 +26,7 @@ jobs:
         run: |
           # a stuck download starts again: on 28 Dec 2026 one machine lost 25 minutes here
           again() { for s in 180 240 600; do date +"%T $1 $2 $3" >&2; timeout -k 10 $s "$@" && return 0; sleep 5; done; return 1; }
-          echo 'Acquire::http::Timeout "20"; Acquire::https::Timeout "20"; Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/99quick >/dev/null
-          again sudo apt-get update -q >/dev/null; again sudo apt-get install -yq sox ffmpeg >/dev/null
+          ./tools.sh sox ffmpeg
           again pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
           again pip install -q -r requirements.txt
           date +"%T models"
@@ -75,7 +74,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: { name: "${{ inputs.video }}-all", path: boxes }
       - run: |
-          which ffmpeg >/dev/null || (sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg >/dev/null)
+          ./tools.sh ffmpeg
           npm install --silent --no-audit --no-fund --ignore-scripts
       - env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
         run: ./box.sh open boxes/all.gpg "$WORK"; rm "$WORK/voice.wav"
@@ -94,7 +93,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: { pattern: "${{ inputs.video }}-*", merge-multiple: true, path: boxes }
       - run: |
-          which ffmpeg >/dev/null || (sudo apt-get update -q >/dev/null && sudo apt-get install -yq ffmpeg >/dev/null)
+          ./tools.sh ffmpeg
           pip install -q faster-whisper==1.2.1 num2words==0.5.14 pyyaml==6.0.5; hf download Systran/faster-whisper-medium >/dev/null
       - name: Join, sound, listen again
         env: { VOICE_KEY: "${{ secrets.VOICE_KEY }}" }
